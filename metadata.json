@@ -1,0 +1,6 @@
+{
+  "name": "Historical AI Chatbot Draft #1",
+  "description": "A Churchillian oratorical companion. Chat with Winston Churchill, the 20th-century statesman, as he shares his wisdom, wit, and historical worldview.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

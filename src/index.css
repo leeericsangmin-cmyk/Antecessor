@@ -1,0 +1,143 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-display: "Fraunces", Georgia, serif;
+
+  --color-canvas: #111214;
+  --color-sidebar: #16181D;
+  --color-surface: #1E2128;
+  --color-border: #2B2E36;
+  --color-ochre: #C8A26A;
+  --color-ochre-soft: #D8B886;
+  --color-ochre-muted: #9E7E50;
+  --color-sage-mist: #4C6B66;
+  --color-text-primary: #EAE4DA;
+  --color-text-secondary: #8C9099;
+  --color-text-muted: #B8B1A6;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #111214;
+    color: #EAE4DA;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-display);
+}
+
+/* Grounded charcoal glassmorphism with subtle matte border */
+.sanctum-glass {
+  background: linear-gradient(180deg, rgba(25, 28, 34, 0.84) 0%, rgba(19, 21, 26, 0.92) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+}
+
+.sanctum-border {
+  border: 1px solid rgba(200, 162, 106, 0.16);
+}
+
+/* Ultra-fine matte paper/stone grain */
+.parchment-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='0.35'/%3E%3C/svg%3E");
+  opacity: 0.032;
+  mix-blend-mode: overlay;
+}
+
+@keyframes driftBronze {
+  0%, 100% {
+    transform: translate3d(-3%, -2%, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) scale(1.05);
+    opacity: 0.65;
+  }
+}
+
+@keyframes driftSage {
+  0%, 100% {
+    transform: translate3d(3%, 2%, 0) scale(1.03);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translate3d(-4%, -3%, 0) scale(0.97);
+    opacity: 0.6;
+  }
+}
+
+.animate-drift-bronze {
+  animation: driftBronze 20s ease-in-out infinite;
+}
+
+.animate-drift-sage {
+  animation: driftSage 24s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-drift-bronze,
+  .animate-drift-sage {
+    animation: none !important;
+  }
+}
+
+/* Markdown dialogue styling */
+.markdown-body {
+  @apply space-y-3;
+}
+
+.markdown-body p {
+  @apply mb-3 last:mb-0 leading-[1.7];
+}
+
+.markdown-body strong {
+  @apply font-semibold text-[#F4EFE6];
+}
+
+.markdown-body em {
+  @apply italic;
+}
+
+.markdown-body blockquote {
+  @apply border-y border-[#C8A26A]/20 py-3 my-3 italic text-[#D4CCC0];
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  @apply pl-6 space-y-1.5;
+}
+
+.markdown-body ul {
+  @apply list-disc;
+}
+
+.markdown-body ol {
+  @apply list-decimal;
+}
+
+/* Subtle charcoal scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(200, 162, 106, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(200, 162, 106, 0.32);
+}
