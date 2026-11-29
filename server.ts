@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import http from "http";
 import path from "path";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import {
@@ -156,6 +157,7 @@ function isAppEnabled(): boolean {
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
   app.set("trust proxy", 1);
   app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -324,9 +326,28 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
+    const isHmrDisabled = process.env.DISABLE_HMR === "true";
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: isHmrDisabled ? false : { server: httpServer },
+      },
       appType: "spa",
+      plugins: isHmrDisabled
+        ? [
+            {
+              name: "disable-hmr-ws",
+              transform(code: string, id: string) {
+                if (id.includes("vite/dist/client/client.mjs")) {
+                  return code.replace(
+                    "transport.connect(createHMRHandler(handleMessage));",
+                    ""
+                  );
+                }
+              },
+            },
+          ]
+        : [],
     });
     app.use(vite.middlewares);
   } else {
@@ -349,7 +370,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
 }
