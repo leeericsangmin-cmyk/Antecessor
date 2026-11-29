@@ -37,7 +37,7 @@ async function probeServerStatus(): Promise<ProbeResult> {
   const timeoutId = window.setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS);
 
   try {
-    const res = await fetch('/api/status', {
+    const res = await fetch('./api/status', {
       method: 'GET',
       cache: 'no-store',
       headers: {
@@ -64,9 +64,13 @@ async function probeServerStatus(): Promise<ProbeResult> {
     }
 
     if (res.status === 404 || res.status === 410) {
+      const isGitHubPages =
+        typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io');
       return {
         outcome: 'unpublished',
-        message: 'Antecessor is currently unavailable or has been unpublished.',
+        message: isGitHubPages
+          ? 'GitHub Pages only hosts static files and cannot run Antecessor’s Node server or AI chat. Deploy this GitHub repository to a Node host (like Render, Railway, or Google AI Studio) with your GEMINI_API_KEY to use the live app.'
+          : 'Antecessor is currently unavailable or has been unpublished.',
       };
     }
 
