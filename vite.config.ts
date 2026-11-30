@@ -24,8 +24,8 @@ export default defineConfig(() => {
           short_name: 'Antecessor',
           description:
             'Conversations with history. Chat one-on-one with AI simulations of historical figures including Winston Churchill, Peter the Great, and Marcus Aurelius.',
-          theme_color: '#111214',
-          background_color: '#111214',
+          theme_color: '#08080A',
+          background_color: '#08080A',
           display: 'standalone',
           start_url: './',
           scope: './',
