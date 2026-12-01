@@ -14,6 +14,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const MAX_HISTORY_MESSAGES = 8;
 const MAX_INCOMING_MESSAGES = 50;
 const MAX_MODEL_MESSAGE_CHARS = 2000;
+const MODEL_TIMEOUT_MS = 12_000;
 
 const MINUTE_WINDOW_MS = 60 * 1000;
 const DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -96,14 +97,30 @@ const FALLBACK_MODELS: FallbackModelConfig[] = [
   { model: "gemini-3.1-flash-lite" },
 ];
 
+class ModelTimeoutError extends Error {
+  status = 504;
+  constructor(model: string, timeoutMs: number) {
+    super(`Model ${model} timed out after ${timeoutMs}ms`);
+    this.name = "ModelTimeoutError";
+  }
+}
+
 function getErrorStatus(error: unknown): number {
+  if (error instanceof ModelTimeoutError) {
+    return 504;
+  }
+
   const errObj = error as {
+    name?: string;
     status?: number;
     code?: number;
     message?: string;
     error?: { code?: number; status?: string };
   } | null;
 
+  if (errObj?.name === "AbortError") {
+    return 504;
+  }
   if (typeof errObj?.status === "number" && errObj.status >= 400 && errObj.status < 600) {
     return errObj.status;
   }
@@ -116,6 +133,7 @@ function getErrorStatus(error: unknown): number {
   }
 
   const msg = (errObj?.message || "").toUpperCase();
+  if (msg.includes("TIMED OUT") || msg.includes("TIMEOUT")) return 504;
   if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) return 429;
   if (msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("OVERLOADED")) return 503;
   if (msg.includes("401")) return 401;
@@ -126,7 +144,7 @@ function getErrorStatus(error: unknown): number {
 }
 
 function isRetryableModelError(status: number): boolean {
-  return status === 429 || status === 503;
+  return status === 429 || status === 503 || status === 504;
 }
 
 const CHARACTER_PROMPTS: Record<string, string> = {
@@ -275,17 +293,33 @@ async function startServer() {
       let lastRetryableStatus: number | null = null;
 
       for (const candidate of FALLBACK_MODELS) {
+        const controller = new AbortController();
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
         try {
-          const response = await ai.models.generateContent({
+          const timeoutPromise = new Promise<never>((_resolve, reject) => {
+            timeoutId = setTimeout(() => {
+              controller.abort();
+              reject(new ModelTimeoutError(candidate.model, MODEL_TIMEOUT_MS));
+            }, MODEL_TIMEOUT_MS);
+          });
+
+          const generatePromise = ai.models.generateContent({
             model: candidate.model,
             contents: recentContents,
             config: {
               systemInstruction,
+              abortSignal: controller.signal,
               ...(candidate.thinkingLevel
                 ? { thinkingConfig: { thinkingLevel: candidate.thinkingLevel } }
                 : {}),
             },
           });
+
+          // Prevent late AbortError unhandled rejections if timeoutPromise settles first
+          generatePromise.catch(() => {});
+
+          const response = await Promise.race([generatePromise, timeoutPromise]);
 
           res.json({
             text: response.text ?? "",
@@ -295,20 +329,33 @@ async function startServer() {
           const status = getErrorStatus(modelError);
           if (isRetryableModelError(status)) {
             console.warn(
-              `Model ${candidate.model} unavailable (status ${status}); falling back to next model.`
+              status === 504
+                ? `Model ${candidate.model} timed out after ${MODEL_TIMEOUT_MS}ms; falling back to next model.`
+                : `Model ${candidate.model} unavailable (status ${status}); falling back to next model.`
             );
             lastRetryableStatus = status;
             continue;
           }
           throw modelError;
+        } finally {
+          if (timeoutId !== undefined) {
+            clearTimeout(timeoutId);
+          }
         }
       }
 
-      const exhaustedStatus = lastRetryableStatus === 429 ? 429 : 503;
+      const exhaustedStatus =
+        lastRetryableStatus === 429
+          ? 429
+          : lastRetryableStatus === 504
+            ? 504
+            : 503;
       const exhaustedMessage =
         exhaustedStatus === 429
           ? "All AI models are currently at capacity. Please wait a moment and try again."
-          : "Our AI service is temporarily busy. Please wait a moment and try again.";
+          : exhaustedStatus === 504
+            ? "The AI service took too long to respond. Please try sending your message again."
+            : "Our AI service is temporarily busy. Please wait a moment and try again.";
       res.status(exhaustedStatus).json({ error: exhaustedMessage });
     } catch (error: unknown) {
       console.error("Server Gemini API error:", error);
@@ -317,9 +364,11 @@ async function startServer() {
       const safeMessage =
         safeStatus === 429
           ? "The AI service is currently at capacity. Please wait a moment and try again."
-          : safeStatus === 503
-            ? "The AI service is temporarily unavailable. Please try again shortly."
-            : "Unable to generate a response right now. Please try again shortly.";
+          : safeStatus === 504
+            ? "The AI service took too long to respond. Please try sending your message again."
+            : safeStatus === 503
+              ? "The AI service is temporarily unavailable. Please try again shortly."
+              : "Unable to generate a response right now. Please try again shortly.";
       res.status(safeStatus).json({ error: safeMessage });
     }
   });

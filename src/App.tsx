@@ -18,6 +18,8 @@ import OracleTalisman from './components/OracleTalisman';
 import { useAppAvailability } from './hooks/useAppAvailability';
 import { motion, AnimatePresence } from 'motion/react';
 
+const CHAT_REQUEST_TIMEOUT_MS = 28_000;
+
 export default function App() {
   const [hasEntered, setHasEntered] = useState(false);
   const [selectedCharacter, setSelectedCharacter] = useState<Character | null>(null);
@@ -26,8 +28,14 @@ export default function App() {
   const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isSendingRef = useRef(false);
+  const activeChatAbortRef = useRef<AbortController | null>(null);
 
   const clearSessionState = useCallback(() => {
+    activeChatAbortRef.current?.abort();
+    activeChatAbortRef.current = null;
+    isSendingRef.current = false;
+    setIsLoading(false);
     setMessages([]);
     setSelectedCharacter(null);
     setHasEntered(false);
@@ -66,8 +74,9 @@ export default function App() {
   }, [selectedCharacter]);
 
   const handleSend = async (content: string) => {
-    if (!selectedCharacter) return;
+    if (!selectedCharacter || isLoading || isSendingRef.current) return;
 
+    isSendingRef.current = true;
     const userMessage: Message = {
       id: Date.now().toString(),
       role: 'user',
@@ -75,8 +84,21 @@ export default function App() {
       timestamp: Date.now(),
     };
 
+    const outgoingMessages = messages.concat(userMessage).map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+
     setMessages((prev) => [...prev, userMessage]);
     setIsLoading(true);
+
+    const controller = new AbortController();
+    activeChatAbortRef.current = controller;
+    let didTimeout = false;
+    const timeoutId = window.setTimeout(() => {
+      didTimeout = true;
+      controller.abort();
+    }, CHAT_REQUEST_TIMEOUT_MS);
 
     try {
       const response = await fetch('./api/chat', {
@@ -84,23 +106,24 @@ export default function App() {
         headers: {
           'Content-Type': 'application/json',
         },
+        signal: controller.signal,
         body: JSON.stringify({
           characterId: selectedCharacter.id,
-          messages: messages.concat(userMessage).map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
+          messages: outgoingMessages,
         }),
       });
 
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (response.status === 503 && data?.disabled) {
           markDisabled(data?.error);
           return;
         }
         const errorText =
-          response.status === 429 || response.status === 503 || response.status === 400
+          response.status === 429 ||
+          response.status === 503 ||
+          response.status === 504 ||
+          response.status === 400
             ? data?.error || 'Request could not be completed.'
             : 'I fear a communications blackout has occurred. The fog of war is thick indeed.';
         setMessages((prev) => [
@@ -127,6 +150,29 @@ export default function App() {
 
       setMessages((prev) => [...prev, modelMessage]);
     } catch (error) {
+      const isAbortError =
+        (error instanceof DOMException || error instanceof Error) &&
+        error.name === 'AbortError';
+
+      if (isAbortError && !didTimeout) {
+        return;
+      }
+
+      if (isAbortError && didTimeout) {
+        console.warn('Chat request timed out after 28 seconds.');
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            role: 'model',
+            content:
+              'Pray pardon the delay—my dispatch took too long to arrive. Please send your message again.',
+            timestamp: Date.now(),
+          },
+        ]);
+        return;
+      }
+
       console.error('Unable to reach figure:', error);
       const errorMessage: Message = {
         id: (Date.now() + 1).toString(),
@@ -136,6 +182,11 @@ export default function App() {
       };
       setMessages((prev) => [...prev, errorMessage]);
     } finally {
+      window.clearTimeout(timeoutId);
+      if (activeChatAbortRef.current === controller) {
+        activeChatAbortRef.current = null;
+      }
+      isSendingRef.current = false;
       setIsLoading(false);
     }
   };
@@ -146,6 +197,10 @@ export default function App() {
   };
 
   const handleLeaveChat = () => {
+    activeChatAbortRef.current?.abort();
+    activeChatAbortRef.current = null;
+    isSendingRef.current = false;
+    setIsLoading(false);
     setMessages([]);
     setSelectedCharacter(null);
   };
